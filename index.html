@@ -1910,6 +1910,7 @@ html,body{overflow-x:hidden;overflow-x:clip}
   .city-gate .rd-ribbon-top{margin-top:16px;margin-left:calc(-2vw - 24px);padding:11px 0}
   .city-gate .rd-ribbon-top .rd-ribbon-track{animation-duration:55s}
 }
+.rt-sug{background:none;border:1px solid #c8272e;color:#c8272e;border-radius:999px;padding:2px 10px;font-size:.75rem;font-weight:700;cursor:pointer;margin-left:4px}
 </style>
 <style>
 /* ═══ MI RETIRO ═══ */
@@ -6502,6 +6503,7 @@ function rtSetErr(id, msg) {
   var e = document.getElementById('err-' + id), el = document.getElementById(id);
   if (e) { e.style.color = ''; e.textContent = msg || ''; }
   if (el && el.classList) el.classList.toggle('rt-bad', !!msg);
+  if (e && id === 'rtCorreo' && msg) { var sg = rtSugerirCorreo(rtVal('rtCorreo')); if (sg) { var bt = document.createElement('button'); bt.type = 'button'; bt.className = 'rt-sug'; bt.textContent = 'Usar ' + sg; bt.onclick = function () { document.getElementById('rtCorreo').value = sg; rtValCampo('rtCorreo'); }; e.appendChild(document.createTextNode(' ')); e.appendChild(bt); } }
   return !msg;
 }
 var RT_REGLAS = {
@@ -6520,6 +6522,31 @@ var RT_REGLAS = {
   rtMunicipio: function (v) { return v.length < 2 ? 'Escribe tu municipio o alcaldía.' : ''; },
   rtEstado: function (v) { return v.length < 2 ? 'Escribe tu estado.' : ''; }
 };
+// Sugerencia de correo mal escrito (gmial.com, gmail.con, hotmial.com…): no deja enviar hasta corregirlo
+var RT_DOMINIOS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'yahoo.com.mx', 'icloud.com', 'live.com', 'live.com.mx', 'hotmail.es', 'outlook.es', 'me.com', 'msn.com', 'prodigy.net.mx', 'protonmail.com', 'gmx.com', 'aol.com'];
+var RT_TLD_MAL = { con: 'com', cpm: 'com', vom: 'com', xom: 'com', comm: 'com', cmo: 'com', ocm: 'com', coom: 'com', cim: 'com', ckm: 'com', clm: 'com', coim: 'com', comn: 'com', 'com.mz': 'com.mx', 'com.nx': 'com.mx', 'con.mx': 'com.mx', 'cpm.mx': 'com.mx' };
+function rtDist(a, b) {
+  var m = a.length, n = b.length, d = [], i, j;
+  for (i = 0; i <= m; i++) { d[i] = [i]; } for (j = 0; j <= n; j++) d[0][j] = j;
+  for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[m][n];
+}
+function rtSugerirCorreo(v) {
+  v = String(v || '').trim().toLowerCase(); var at = v.lastIndexOf('@'); if (at < 1) return '';
+  var u = v.slice(0, at), dom = v.slice(at + 1); if (!dom || RT_DOMINIOS.indexOf(dom) >= 0) return '';
+  var tld = Object.keys(RT_TLD_MAL).filter(function (t) { return dom.slice(-(t.length + 1)) === '.' + t; }).sort(function (a, b) { return b.length - a.length; })[0];
+  var fijo = tld ? dom.slice(0, dom.length - tld.length) + RT_TLD_MAL[tld] : dom;
+  if (RT_DOMINIOS.indexOf(fijo) >= 0) return u + '@' + fijo;
+  var mejor = '', dm = 9;
+  RT_DOMINIOS.forEach(function (k) { if (k.charAt(0) !== fijo.charAt(0)) return; var x = rtDist(fijo, k); if (x < dm) { dm = x; mejor = k; } });
+  var lim = /^(gm|hot|out|yah|icl|liv)/.test(fijo) ? 2 : 1;
+  if (mejor && dm >= 1 && dm <= lim) return u + '@' + mejor;
+  return fijo !== dom ? u + '@' + fijo : '';
+}
+(function () { var base = RT_REGLAS.rtCorreo; RT_REGLAS.rtCorreo = function (v) { var m = base(v); if (m) return m; var sg = rtSugerirCorreo(v); return sg ? '¿Quisiste decir ' + sg + '? Corrígelo para poder enviar.' : ''; }; })();
 function rtValCampo(id) { var f = RT_REGLAS[id]; if (!f) return true; return rtSetErr(id, f(rtVal(id))); }
 
 // ── Paso 2 ──
@@ -6676,7 +6703,7 @@ function rtEnviar() {
     var e0 = L.escenarios[0].s;
     var fc = new FormData();
     fc.append('subject', 'Recibimos tu solicitud de Plan de Retiro – Folio ' + folio);
-    fc.append('body', '<div style="font-family:Arial,sans-serif;max-width:560px"><h2 style="color:#c8272e">¡Gracias, ' + data.nombre.split(' ')[0] + '!</h2><p>Recibimos tu solicitud de <b>Plan de retiro</b> con folio <b>' + folio + '</b>. Te contactaremos en las próximas 24 horas hábiles para revisar contigo la opción que más se adapte a tu necesidad.</p><p><b>Tu simulación:</b> ' + rtFmt(L.aport) + ' ' + RT_CFG.PER_TXT[RT.per] + ', retiro a los ' + RT.retiro + '. Saldo estimado: ' + rtFmt(e0.saldo) + '.</p><p style="font-size:12px;color:#888">Proyección ilustrativa; los rendimientos no están garantizados. La propuesta final la confirma la aseguradora.</p></div>');
+    fc.append('body', '<div style="font-family:Arial,sans-serif;max-width:560px"><h2 style="color:#c8272e">¡Gracias, ' + data.nombre.split(' ')[0] + '!</h2><p>Recibimos tu solicitud de <b>Plan de retiro</b> con folio <b>' + folio + '</b>. Te contactaremos en las próximas 24 horas hábiles para revisar contigo la opción que más se adapte a tu necesidad.</p><p><b>Tu simulación:</b> ' + rtFmt(L.aport) + ' ' + RT_CFG.PER_TXT[RT.per] + '.<br>' + L.escenarios.map(function (e) { return e.t + ': saldo estimado ' + rtFmt(e.s.saldo); }).join('<br>') + '</p><p style="font-size:12px;color:#888">Proyección ilustrativa; los rendimientos no están garantizados. La propuesta final la confirma la aseguradora.</p></div>');
     fc.append('to', data.correo); fc.append('tipo', 'confirmacion_cliente'); fc.append('folio', folio); fc.append('nombre', data.nombre);
     fetch(WEBHOOK, { method: 'POST', mode: 'no-cors', body: fc });
   } catch (e) {}
